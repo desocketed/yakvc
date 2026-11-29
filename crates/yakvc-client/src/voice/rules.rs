@@ -52,6 +52,8 @@ pub(crate) struct VoiceState {
     pub input: Input,
     pub game_volume: f32,
     pub peer_audio: HashMap<Uuid, PeerAudio>,
+    /// Per-peer grants from mods that reach beyond the voice range.
+    pub reach: HashMap<Uuid, Reach>,
     pub voice_range: f32,
     pub friends: Vec<Uuid>,
     pub friends_only: bool,
@@ -82,6 +84,32 @@ pub(crate) struct VoiceState {
     pub requests_sent: HashMap<Uuid, Instant>,
     /// When each player asked us to invite them.
     pub requests: HashMap<Uuid, Instant>,
+}
+
+/// What a mod granted for one peer beyond the voice range. Grants end by
+/// themselves, so a mod that forgets to revoke can't leave a peer audible.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Reach {
+    /// Hear the peer at any distance, at this volume, until then.
+    pub hear: Option<(f32, Instant)>,
+    /// Our voice reaches the peer at any distance until then.
+    pub speak: Option<Instant>,
+}
+
+impl Reach {
+    fn hear_volume(&self, now: Instant) -> Option<f32> {
+        self.hear
+            .filter(|(_, until)| now < *until)
+            .map(|(volume, _)| volume)
+    }
+
+    fn speaks(&self, now: Instant) -> bool {
+        self.speak.is_some_and(|until| now < until)
+    }
+
+    fn is_empty(&self, now: Instant) -> bool {
+        self.hear_volume(now).is_none() && !self.speaks(now)
+    }
 }
 
 /// Who a frame is heard from, before any panning or acoustics.
@@ -137,6 +165,7 @@ impl VoiceState {
             input: Input::default(),
             game_volume: 1.0,
             peer_audio: HashMap::new(),
+            reach: HashMap::new(),
             voice_range,
             friends: Vec::new(),
             friends_only: false,
@@ -254,6 +283,7 @@ impl VoiceState {
         if !self.wants_audio_from(peer) {
             return None;
         }
+        let mut volume = self.peer_audio.get(&peer).map_or(1.0, |audio| audio.volume);
         let heard = if group {
             // Group voice has direction but no falloff, so range and
             // spectating don't matter; it plays only from a group mate.
@@ -261,11 +291,35 @@ impl VoiceState {
                 return None;
             }
             self.group_direction(world, peer)
+        } else if let Some(heard) = self.nearby(world, peer) {
+            heard
         } else {
-            self.nearby(world, peer)?
+            // Out of range: only a grant lets the voice through, flat.
+            let granted = self.hear_granted(peer)?;
+            volume *= granted;
+            self.group_direction(world, peer)
         };
-        let volume = self.peer_audio.get(&peer).map_or(1.0, |audio| audio.volume);
         Some(Playback { heard, volume })
+    }
+
+    /// The volume a mod granted for hearing `peer` beyond range, while the
+    /// grant lasts. A spectator or a group member still hears no positional
+    /// voice, and a grant never lifts a mute, a deafen or friends-only.
+    fn hear_granted(&self, peer: Uuid) -> Option<f32> {
+        if self.input.spectator || self.group.is_some() {
+            return None;
+        }
+        self.reach.get(&peer)?.hear_volume(Instant::now())
+    }
+
+    /// Replaces the grants for `peer`, dropping those that have ended.
+    pub(crate) fn set_reach(&mut self, peer: Uuid, reach: Reach) {
+        let now = Instant::now();
+        self.reach.retain(|_, r| !r.is_empty(now));
+        self.reach.remove(&peer);
+        if !reach.is_empty(now) {
+            self.reach.insert(peer, reach);
+        }
     }
 
     /// Which way group voice from `peer` comes: from the mate when they are
@@ -356,8 +410,17 @@ impl VoiceState {
         if self.ignore_world {
             return Some(0.0);
         }
-        let distance = distance(self.world.listener.pos, self.position(peer)?);
-        (distance <= f64::from(self.voice_range)).then_some(distance)
+        let granted = self
+            .reach
+            .get(&peer)
+            .is_some_and(|reach| reach.speaks(Instant::now()));
+        let distance = match self.position(peer) {
+            Some(pos) => distance(self.world.listener.pos, pos),
+            // Untracked: nothing known, so last in line when sending is capped.
+            None if granted => f64::MAX,
+            None => return None,
+        };
+        (granted || distance <= f64::from(self.voice_range)).then_some(distance)
     }
 
     fn position(&self, peer: Uuid) -> Option<Vec3> {
@@ -631,6 +694,122 @@ mod tests {
         assert!(nearby(&state, 1).is_some());
         assert_eq!(nearby(&state, 2), None, "beyond range");
         assert_eq!(nearby(&state, 3), None, "no tracked entity");
+    }
+
+    fn grant_hearing(state: &mut VoiceState, n: u8, volume: f32, ttl: Duration) {
+        let mut reach = state.reach.get(&uuid(n)).copied().unwrap_or_default();
+        reach.hear = Some((volume, Instant::now() + ttl));
+        state.set_reach(uuid(n), reach);
+    }
+
+    fn grant_speaking(state: &mut VoiceState, n: u8, ttl: Duration) {
+        let mut reach = state.reach.get(&uuid(n)).copied().unwrap_or_default();
+        reach.speak = Some(Instant::now() + ttl);
+        state.set_reach(uuid(n), reach);
+    }
+
+    const HOUR: Duration = Duration::from_secs(3600);
+
+    #[test]
+    fn a_hearing_grant_plays_a_far_voice_flat_at_its_volume() {
+        let mut state = state();
+        state.world.players = vec![
+            Player::new(uuid(1), at(200.0, 0.0)),
+            Player::new(uuid(2), at(10.0, 0.0)),
+        ];
+        assert_eq!(nearby(&state, 1), None);
+        grant_hearing(&mut state, 1, 0.5, HOUR);
+        state.peer_audio.insert(
+            uuid(1),
+            PeerAudio {
+                volume: 0.5,
+                muted: false,
+            },
+        );
+        let world = state.world.clone();
+        let spatial = state.playback(&world, uuid(1), false).unwrap();
+        // No distance fade: the grant's volume times the player's own.
+        assert!((spatial.gain - 0.25).abs() < 1e-6, "{}", spatial.gain);
+        // Within range a grant changes nothing.
+        grant_hearing(&mut state, 2, 0.1, HOUR);
+        let near = state.playback(&world, uuid(2), false).unwrap();
+        assert!(near.gain > 0.5, "{}", near.gain);
+    }
+
+    #[test]
+    fn a_granted_voice_that_is_not_tracked_is_centred() {
+        let mut state = state();
+        grant_hearing(&mut state, 9, 1.0, HOUR);
+        let world = state.world.clone();
+        let spatial = state.playback(&world, uuid(9), false).unwrap();
+        assert_eq!((spatial.gain, spatial.pan), (1.0, 0.0));
+    }
+
+    #[test]
+    fn a_hearing_grant_ends_and_never_lifts_a_mute_or_deafen() {
+        let mut state = state();
+        state.world.players = vec![Player::new(uuid(1), at(200.0, 0.0))];
+        let world = state.world.clone();
+        grant_hearing(&mut state, 1, 1.0, Duration::from_millis(20));
+        assert!(state.playback(&world, uuid(1), false).is_some());
+        std::thread::sleep(Duration::from_millis(40));
+        assert!(state.playback(&world, uuid(1), false).is_none(), "expired");
+
+        grant_hearing(&mut state, 1, 1.0, HOUR);
+        state.peer_audio.insert(
+            uuid(1),
+            PeerAudio {
+                volume: 1.0,
+                muted: true,
+            },
+        );
+        assert!(state.playback(&world, uuid(1), false).is_none(), "muted");
+        state.peer_audio.clear();
+        state.input.deafened = true;
+        assert!(state.playback(&world, uuid(1), false).is_none(), "deafened");
+        state.input.deafened = false;
+        state.input.spectator = true;
+        assert!(
+            state.playback(&world, uuid(1), false).is_none(),
+            "spectator"
+        );
+    }
+
+    #[test]
+    fn a_speaking_grant_sends_beyond_range_until_it_ends() {
+        let mut state = state();
+        state.world.players = vec![Player::new(uuid(1), at(200.0, 0.0))];
+        assert!(state.send_to(uuid(1), false).is_none());
+        grant_speaking(&mut state, 1, Duration::from_millis(20));
+        assert_eq!(
+            state.send_to(uuid(1), false).map(|c| c.distance),
+            Some(200.0)
+        );
+        std::thread::sleep(Duration::from_millis(40));
+        assert!(state.send_to(uuid(1), false).is_none(), "expired");
+
+        // Untracked: sent to, but last when the number of recipients is capped.
+        grant_speaking(&mut state, 7, HOUR);
+        assert_eq!(
+            state.send_to(uuid(7), false).map(|c| c.distance),
+            Some(f64::MAX)
+        );
+        state.friends_only = true;
+        assert!(
+            state.send_to(uuid(7), false).is_none(),
+            "friends-only holds"
+        );
+    }
+
+    #[test]
+    fn revoking_drops_the_grant_and_prunes_the_ended() {
+        let mut state = state();
+        grant_hearing(&mut state, 1, 1.0, Duration::from_millis(1));
+        std::thread::sleep(Duration::from_millis(5));
+        grant_speaking(&mut state, 2, HOUR);
+        assert!(!state.reach.contains_key(&uuid(1)), "pruned");
+        state.set_reach(uuid(2), Reach::default());
+        assert!(state.reach.is_empty());
     }
 
     #[test]

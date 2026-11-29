@@ -36,7 +36,7 @@ use crate::world::{Input, Vec3, World};
 use self::group::Told;
 pub use self::group::{GroupError, GroupInfo, InviteKind};
 pub(crate) use self::rules::VoiceState;
-use self::rules::{Heard, plan_send};
+use self::rules::{Heard, Reach, plan_send};
 pub use self::sink::{Placement, VoiceFrame, VoiceSink};
 
 /// How often the audio thread wakes to move frames.
@@ -226,6 +226,14 @@ impl Voice {
             state.peer_audio.insert(uuid, audio);
         });
         self.shared.receive_policy.send_replace(());
+    }
+
+    pub(crate) fn set_reach(&self, uuid: Uuid, change: impl FnOnce(&mut Reach)) {
+        self.shared.change(|state| {
+            let mut reach = state.reach.get(&uuid).copied().unwrap_or_default();
+            change(&mut reach);
+            state.set_reach(uuid, reach);
+        });
     }
 
     /// Invites `target` to our group, or while we are in none, to a new

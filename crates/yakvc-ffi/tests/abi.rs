@@ -107,6 +107,7 @@ fn every_engine_call_rejects_a_null_engine() {
             yakvc_set_game_volume(null, 1.0),
             yakvc_set_game_device(null, ptr::null(), 0),
             yakvc_set_peer_volume(null, uuid.as_ptr(), 1.0, false),
+            yakvc_set_peer_reach(null, uuid.as_ptr(), 1.0, 1000, 1000),
             yakvc_complete_join(null, 1, true),
             yakvc_poll_events(null, buf.as_mut_ptr(), buf.len(), &mut len),
             yakvc_update_config(null, ptr::null(), 0),
@@ -235,6 +236,14 @@ fn engine_lifecycle_through_the_c_abi() {
             YAKVC_OK
         );
         assert_eq!(
+            yakvc_set_peer_reach(engine, other.as_ptr(), 0.5, 60_000, 60_000),
+            YAKVC_OK
+        );
+        assert_eq!(
+            yakvc_set_peer_reach(engine, other.as_ptr(), 0.0, 0, 0),
+            YAKVC_OK
+        );
+        assert_eq!(
             yakvc_update_config(engine, toml.as_ptr(), toml.len()),
             YAKVC_OK
         );
@@ -324,6 +333,10 @@ fn engine_calls_reject_invalid_values() {
         );
         assert_eq!(
             yakvc_set_peer_volume(engine, uuid.as_ptr(), f32::NAN, false),
+            YAKVC_ERR_INVALID_ARGUMENT
+        );
+        assert_eq!(
+            yakvc_set_peer_reach(engine, uuid.as_ptr(), f32::NAN, 1, 1),
             YAKVC_ERR_INVALID_ARGUMENT
         );
         assert_eq!(
