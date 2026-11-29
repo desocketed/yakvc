@@ -33,6 +33,7 @@ mod guard;
 use std::ffi::c_void;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use yakvc_client::{
     Config, ConfigError, Engine, FarEcho, GroupError, GroupId, Input, InviteKind, JoinId,
@@ -60,7 +61,8 @@ use crate::guard::{
 /// 11: `yakvc_push_world` takes the room's echo and echo delay.
 /// 12: `yakvc_set_voice_sink`.
 /// 15: `yakvc_push_world` takes the far echoes after the room.
-pub const YAKVC_ABI_VERSION: u32 = 17;
+/// 18: `yakvc_set_peer_reach`.
+pub const YAKVC_ABI_VERSION: u32 = 18;
 
 pub const YAKVC_OK: i32 = 0;
 /// A null pointer, bad UUID, invalid UTF-8 or out-of-range value.
@@ -508,6 +510,42 @@ pub unsafe extern "C" fn yakvc_set_peer_volume(
                 )));
             }
             e.engine.set_peer_audio(uuid, PeerAudio { volume, muted });
+            Ok(())
+        })
+    }
+}
+
+/// Lets a mod extend voice to one peer beyond the voice range, replacing its
+/// earlier grants: hear the peer at any distance at `hear_volume` (times
+/// the player's own volume setting) for `hear_ms` milliseconds, and send
+/// our voice to the peer at any distance for `speak_ms`. A duration of 0
+/// ends that grant. Both sides must grant for a voice to be heard; a
+/// modified client can grant itself anything, so this is courtesy, not
+/// security.
+///
+/// # Safety
+/// `engine` must be live; `uuid` must point to 16 bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yakvc_set_peer_reach(
+    engine: *mut YakVcEngine,
+    uuid: *const u8,
+    hear_volume: f32,
+    hear_ms: u32,
+    speak_ms: u32,
+) -> i32 {
+    // SAFETY: the caller guarantees `engine` is live.
+    unsafe {
+        with_engine(engine, |e| {
+            // SAFETY: the caller guarantees `uuid` points to 16 bytes.
+            let uuid = uuids_arg(uuid, 1, "uuid")?[0];
+            if !(hear_volume.is_finite() && hear_volume >= 0.0) {
+                return Err(FfiError::invalid(format!(
+                    "reach volume {hear_volume} is not a finite, non-negative number"
+                )));
+            }
+            let ms = |ms: u32| Duration::from_millis(ms.into());
+            e.engine.set_hear_reach(uuid, hear_volume, ms(hear_ms));
+            e.engine.set_speak_reach(uuid, ms(speak_ms));
             Ok(())
         })
     }

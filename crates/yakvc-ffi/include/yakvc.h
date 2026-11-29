@@ -23,8 +23,9 @@
  * 11: `yakvc_push_world` takes the room's echo and echo delay.
  * 12: `yakvc_set_voice_sink`.
  * 15: `yakvc_push_world` takes the far echoes after the room.
+ * 18: `yakvc_set_peer_reach`.
  */
-#define YAKVC_ABI_VERSION 17
+#define YAKVC_ABI_VERSION 18
 
 #define YAKVC_OK 0
 
@@ -376,6 +377,24 @@ int32_t yakvc_set_peer_volume(struct YakVcEngine *engine,
                               const uint8_t *uuid,
                               float volume,
                               bool muted);
+
+/**
+ * Lets a mod extend voice to one peer beyond the voice range, replacing its
+ * earlier grants: hear the peer at any distance at `hear_volume` (times
+ * the player's own volume setting) for `hear_ms` milliseconds, and send
+ * our voice to the peer at any distance for `speak_ms`. A duration of 0
+ * ends that grant. Both sides must grant for a voice to be heard; a
+ * modified client can grant itself anything, so this is courtesy, not
+ * security.
+ *
+ * # Safety
+ * `engine` must be live; `uuid` must point to 16 bytes.
+ */
+int32_t yakvc_set_peer_reach(struct YakVcEngine *engine,
+                             const uint8_t *uuid,
+                             float hear_volume,
+                             uint32_t hear_ms,
+                             uint32_t speak_ms);
 
 /**
  * Sends playable voice to `sink` instead of the speakers, for a mod that

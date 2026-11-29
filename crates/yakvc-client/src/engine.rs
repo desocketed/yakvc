@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use iroh::endpoint::presets;
 use iroh::{Endpoint, EndpointAddr, RelayMode, SecretKey};
@@ -293,6 +293,29 @@ impl Engine {
 
     pub fn set_peer_audio(&self, uuid: Uuid, audio: PeerAudio) {
         self.voice.set_peer_audio(uuid, audio);
+    }
+
+    /// Hears `uuid` at any distance, at `volume` times their own volume
+    /// setting, for `ttl`; a zero `ttl` ends it. A grant only extends: within
+    /// the voice range the voice is heard as usual. Out of range it is
+    /// flat, not spatial: no distance fade, panned towards the speaker when
+    /// tracked, else centred. The peer must send (see
+    /// [`Self::set_speak_reach`]); muting, deafening, friends-only, groups
+    /// and spectating still apply.
+    pub fn set_hear_reach(&self, uuid: Uuid, volume: f32, ttl: Duration) {
+        let until = Instant::now() + ttl;
+        self.voice.set_reach(uuid, |reach| {
+            reach.hear = (!ttl.is_zero()).then_some((volume, until))
+        });
+    }
+
+    /// Sends our voice to `uuid` at any distance for `ttl`; a zero `ttl`
+    /// ends it. The peer only plays it if it grants hearing us.
+    pub fn set_speak_reach(&self, uuid: Uuid, ttl: Duration) {
+        let until = Instant::now() + ttl;
+        self.voice.set_reach(uuid, |reach| {
+            reach.speak = (!ttl.is_zero()).then_some(until)
+        });
     }
 
     /// Reports the result of the `joinServer` call for an
@@ -957,6 +980,33 @@ mod tests {
             spectator: true,
             ..Input::default()
         });
+        bob.stays_silent().await;
+    }
+
+    #[tokio::test]
+    async fn reach_grants_carry_voice_beyond_range_only_when_both_sides_grant() {
+        let mut alice = player(1, "reach-alice");
+        let mut bob = player(2, "reach-bob");
+        alice.engine.voice.set_ignore_world(false);
+        bob.engine.voice.set_ignore_world(false);
+        call(&mut alice, &mut bob).await;
+
+        let hour = Duration::from_secs(3600);
+        alice.stand(0.0, 2, 300.0);
+        bob.stand(300.0, 1, 0.0);
+        alice.talk(true);
+        bob.stays_silent().await;
+
+        // Only the speaker grants: Alice sends, Bob still discards.
+        alice.engine.set_speak_reach(uuid(2), hour);
+        bob.stays_silent().await;
+
+        // Both grant: Bob hears Alice across the map.
+        bob.engine.set_hear_reach(uuid(1), 1.0, hour);
+        bob.hears().await;
+
+        // Revoked, Bob hears nothing again.
+        bob.engine.set_hear_reach(uuid(1), 1.0, Duration::ZERO);
         bob.stays_silent().await;
     }
 
