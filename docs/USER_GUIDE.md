@@ -157,6 +157,8 @@ The settings come in sections that follow your voice: **Microphone**, **Hearing*
 
 ![The microphone list](guide/voice-settings-microphone.png)
 
+![The speaking heads settings](guide/voice-settings-heads.png)
+
 ![The privacy settings](guide/voice-settings-privacy.png)
 
 - **Relay Only**: sends all voice through the Yak VC relay, so other players don't learn your IP address (see [privacy](#privacy)). Off by default. It takes effect after you restart the game, and until then the button says **On after restart** or **Off after restart**.
