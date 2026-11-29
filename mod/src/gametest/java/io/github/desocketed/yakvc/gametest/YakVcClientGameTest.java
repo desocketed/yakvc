@@ -511,6 +511,8 @@ public class YakVcClientGameTest implements FabricClientGameTest {
 		// Items far below the view get their position when they are first drawn, so it takes two steps.
 		scrollPast(context, "yakvc.settings.output_device");
 		context.waitTicks(2);
+		scrollPast(context, "yakvc.settings.spatial_audio");
+		screenshotScreen(context, "voice-settings-heads");
 		scrollPast(context, "yakvc.settings.speaking_heads_distort");
 		screenshotScreen(context, "voice-settings-privacy");
 		scrollDown(context);

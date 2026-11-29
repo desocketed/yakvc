@@ -37,6 +37,8 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
 import org.jspecify.annotations.Nullable;
 /**
  * The settings in {@code settings.json} that players are expected to change. Like the game's own options, a change
@@ -108,8 +110,7 @@ public final class VoiceSettingsScreen extends OptionsSubScreen {
 	/** Whether the Advanced section is listed. Not a setting: it lasts until the game closes. */
 	private final OptionInstance<Boolean> showAdvanced;
 	private static boolean advancedShown;
-	/** The account line, which follows the rendezvous state while the screen is open. */
-	private @Nullable MultiLineTextWidget accountText;
+	/** The account line as listed, which follows the rendezvous state while the screen is open. */
 	private Component shownAccountState = Component.empty();
 	/** The Voice Server code, read when the screen closes. */
 	private @Nullable EditBox server;
@@ -384,7 +385,8 @@ public final class VoiceSettingsScreen extends OptionsSubScreen {
 		list.addHeader(Component.translatable("yakvc.settings.heads"));
 		list.addSmall(speakingHeads, headsStyle);
 		list.addBig(headsStrength);
-		list.addSmall(headsDistort, distortStrength);
+		list.addBig(headsDistort);
+		list.addBig(distortStrength);
 		// Greyed rather than hidden, so the rows stay where they are.
 		boolean heads = speakingHeads.get();
 		setActive(headsStyle, heads);
@@ -394,18 +396,29 @@ public final class VoiceSettingsScreen extends OptionsSubScreen {
 		list.addHeader(Component.translatable("yakvc.settings.groups"));
 		list.addSmall(invites, friendsOnly);
 		list.addHeader(Component.translatable("yakvc.settings.safety"));
-		list.addBig(new MultiLineTextWidget(Component.translatable("yakvc.settings.ip_note"), font)
-				.setMaxWidth(310).setCentered(true));
+		addNote(Component.translatable("yakvc.settings.ip_note"));
 		list.addSmall(relayOnly, muteBlockedPlayers);
 		list.addSmall(respectChatRestrictions, verifiedOnly);
 		shownAccountState = accountState();
-		accountText = new MultiLineTextWidget(shownAccountState, font).setMaxWidth(310).setCentered(true);
-		list.addBig(accountText);
+		addNote(shownAccountState);
 		list.addHeader(Component.translatable("yakvc.settings.about"));
 		list.addSmall(checkForUpdates.createButton(options), releasesButton());
 		list.addBig(showAdvanced.createButton(options));
 		// Whatever is in the Voice Server box stays on show, so a preset or a typed code is never out of sight.
 		if (advancedShown || initial.server() != null) addAdvancedSection();
+	}
+
+	/**
+	 * A centred note under the controls. The list gives every row the height of a button, so a longer text is cut
+	 * into rows of two lines, which fit.
+	 */
+	private void addNote(Component text) {
+		List<FormattedText> lines = font.getSplitter().splitLines(text, 310, Style.EMPTY);
+		for (int i = 0; i < lines.size(); i += 2) {
+			String row = i + 1 < lines.size() ? lines.get(i).getString() + "\n" + lines.get(i + 1).getString()
+					: lines.get(i).getString();
+			list.addBig(new MultiLineTextWidget(Component.literal(row), font).setCentered(true));
+		}
 	}
 
 	/** Greys out the control of {@code option}, which exists once it is added. */
@@ -427,8 +440,7 @@ public final class VoiceSettingsScreen extends OptionsSubScreen {
 		server = box;
 		list.addSmall(box, Button.builder(Component.translatable("yakvc.settings.server.reset"),
 				button -> box.setValue("")).build());
-		list.addBig(new MultiLineTextWidget(Component.translatable("yakvc.settings.server.note"), font)
-				.setMaxWidth(310).setCentered(true));
+		addNote(Component.translatable("yakvc.settings.server.note"));
 	}
 
 	/** The typed server code, or null for the default (preset or built-in) server. */
@@ -479,10 +491,7 @@ public final class VoiceSettingsScreen extends OptionsSubScreen {
 		}
 		if (acousticsShown != (spatialAudio.get() == SpatialAudio.FULL)) showValues();
 		Component now = accountState();
-		if (accountText != null && !now.equals(shownAccountState)) {
-			shownAccountState = now;
-			accountText.setMessage(now);
-		}
+		if (!now.equals(shownAccountState)) showValues();
 	}
 
 	/** Whether the rendezvous verified our Mojang account. */
