@@ -435,7 +435,8 @@ public final class VoiceSettingsScreen extends OptionsSubScreen {
 		EditBox box = new EditBox(font, 0, 0, 150, 20, Component.translatable("yakvc.settings.server"));
 		box.setMaxLength(MAX_SERVER_CODE_CHARS);
 		box.setHint(Component.translatable("yakvc.settings.server.default"));
-		box.setValue(initial.server() == null ? "" : initial.server());
+		// The list is rebuilt on many changes: keep what was typed.
+		box.setValue(server != null ? server.getValue() : initial.server() == null ? "" : initial.server());
 		box.setTooltip(Tooltip.create(Component.translatable("yakvc.settings.server.tooltip")));
 		server = box;
 		list.addSmall(box, Button.builder(Component.translatable("yakvc.settings.server.reset"),
