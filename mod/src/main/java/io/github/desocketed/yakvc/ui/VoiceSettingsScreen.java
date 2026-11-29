@@ -105,6 +105,9 @@ public final class VoiceSettingsScreen extends OptionsSubScreen {
 	private final OptionInstance<HeadDistort> headsDistort;
 	private final OptionInstance<Integer> distortStrength;
 	private final OptionInstance<Boolean> debugOverlay;
+	/** Whether the Advanced section is listed. Not a setting: it lasts until the game closes. */
+	private final OptionInstance<Boolean> showAdvanced;
+	private static boolean advancedShown;
 	/** The account line, which follows the rendezvous state while the screen is open. */
 	private @Nullable MultiLineTextWidget accountText;
 	private Component shownAccountState = Component.empty();
@@ -176,6 +179,7 @@ public final class VoiceSettingsScreen extends OptionsSubScreen {
 				testSounds.contains(input) ? input : NO_TEST_SOUND,
 				value -> Component.translatable(value.isEmpty() ? "yakvc.settings.test_sound.off"
 						: "yakvc.settings.test_sound." + value.substring(TEST_INPUT_PREFIX.length())));
+		testSound.setTooltip(Tooltip.create(Component.translatable("yakvc.settings.test_sound.tooltip")));
 		testSound.onPick(sound -> {
 			useInput(sound.isEmpty() ? realInput : sound);
 			throttle.changed();
@@ -210,7 +214,10 @@ public final class VoiceSettingsScreen extends OptionsSubScreen {
 				initial.checkForUpdates(), value -> throttle.changed());
 		speakingHeads = OptionInstance.createBoolean("yakvc.settings.speaking_heads",
 				OptionInstance.cachedConstantTooltip(Component.translatable("yakvc.settings.speaking_heads.tooltip")),
-				initial.speakingHeads(), value -> throttle.changed());
+				initial.speakingHeads(), value -> {
+					throttle.changed();
+					showValues();
+				});
 		headsStyle = new OptionInstance<>("yakvc.settings.speaking_heads_style",
 				OptionInstance.cachedConstantTooltip(Component.translatable("yakvc.settings.speaking_heads_style.tooltip")),
 				(caption, value) -> Component.translatable("yakvc.settings.speaking_heads_style." + value.key()),
@@ -228,13 +235,22 @@ public final class VoiceSettingsScreen extends OptionsSubScreen {
 				(caption, value) -> Component.translatable("yakvc.settings.speaking_heads_distort." + value.key()),
 				new OptionInstance.Enum<>(List.of(HeadDistort.values()),
 						Codec.STRING.xmap(key -> Objects.requireNonNullElse(HeadDistort.of(key), HeadDistort.NONE), HeadDistort::key)),
-				initial.speakingHeadsDistort(), value -> throttle.changed());
+				initial.speakingHeadsDistort(), value -> {
+					throttle.changed();
+					showValues();
+				});
 		distortStrength = new OptionInstance<>("yakvc.settings.speaking_heads_distort_strength",
 				OptionInstance.cachedConstantTooltip(Component.translatable("yakvc.settings.speaking_heads_distort_strength.tooltip")),
 				(caption, value) -> Options.genericValueLabel(caption,
 						Component.translatable("yakvc.settings.speaking_heads_strength.value", value / 10.0)),
 				new OptionInstance.IntRange(0, (int) (10 * Settings.MAX_DISTORT_STRENGTH)), distortStrength(initial),
 				value -> throttle.changed());
+		showAdvanced = OptionInstance.createBoolean("yakvc.settings.show_advanced",
+				OptionInstance.cachedConstantTooltip(Component.translatable("yakvc.settings.show_advanced.tooltip")),
+				advancedShown, value -> {
+					advancedShown = value;
+					showValues();
+				});
 		// Unlike the settings above, it isn't saved.
 		debugOverlay = OptionInstance.createBoolean("yakvc.settings.debug_overlay",
 				OptionInstance.cachedConstantTooltip(Component.translatable("yakvc.settings.debug_overlay.tooltip")),
@@ -264,7 +280,8 @@ public final class VoiceSettingsScreen extends OptionsSubScreen {
 
 	/** Push to talk or voice activation. Shared with the voice menu's setup card. */
 	static OptionInstance<String> activationOption(Settings settings, Consumer<String> onChange) {
-		return new OptionInstance<>("yakvc.settings.activation", OptionInstance.noTooltip(),
+		return new OptionInstance<>("yakvc.settings.activation",
+				OptionInstance.cachedConstantTooltip(Component.translatable("yakvc.settings.activation.tooltip")),
 				// Cycle buttons put the caption in front themselves; sliders (below) show only this text.
 				(caption, value) -> Component.translatable("yakvc.settings.activation." + value),
 				new OptionInstance.Enum<>(List.of(PUSH_TO_TALK, VOICE), Codec.STRING),
@@ -300,6 +317,7 @@ public final class VoiceSettingsScreen extends OptionsSubScreen {
 					return Component.literal(names.getOrDefault(value, value));
 				});
 		picker.active = false;
+		picker.setTooltip(Tooltip.create(Component.translatable(caption + ".tooltip")));
 		return picker;
 	}
 
@@ -351,33 +369,49 @@ public final class VoiceSettingsScreen extends OptionsSubScreen {
 
 	@Override
 	protected void addOptions() {
-		list.addSmall(activation, range);
-		if (activation.get().equals(VOICE)) list.addBig(vadThresholdDb);
-		list.addSmall(bitrateKbps, noiseSuppression);
+		list.addHeader(Component.translatable("yakvc.settings.microphone"));
 		list.addBig(inputDevice);
+		list.addSmall(activation, noiseSuppression);
 		list.addBig(inputGainPercent);
+		if (activation.get().equals(VOICE)) list.addBig(vadThresholdDb);
 		list.addBig(new MicLevelMeter(feeder::micLevelDb, () -> vadThresholdDb.get()));
+		list.addHeader(Component.translatable("yakvc.settings.hearing"));
 		list.addBig(outputDevice);
-		list.addSmall(spatialAudio, speakingHeads);
-		list.addSmall(headsStyle, headsStrength);
-		list.addSmall(headsDistort, distortStrength);
+		list.addSmall(range, spatialAudio);
 		// Only Full has reverb and echo: the other levels send the engine open air and no echoes.
 		acousticsShown = spatialAudio.get() == SpatialAudio.FULL;
 		if (acousticsShown) list.addSmall(reverbPercent, echoPercent);
-		list.addHeader(Component.translatable("yakvc.settings.privacy"));
+		list.addHeader(Component.translatable("yakvc.settings.heads"));
+		list.addSmall(speakingHeads, headsStyle);
+		list.addBig(headsStrength);
+		list.addSmall(headsDistort, distortStrength);
+		// Greyed rather than hidden, so the rows stay where they are.
+		boolean heads = speakingHeads.get();
+		setActive(headsStyle, heads);
+		setActive(headsStrength, heads);
+		setActive(headsDistort, heads);
+		setActive(distortStrength, heads && headsDistort.get() != HeadDistort.NONE);
+		list.addHeader(Component.translatable("yakvc.settings.groups"));
+		list.addSmall(invites, friendsOnly);
+		list.addHeader(Component.translatable("yakvc.settings.safety"));
 		list.addBig(new MultiLineTextWidget(Component.translatable("yakvc.settings.ip_note"), font)
 				.setMaxWidth(310).setCentered(true));
-		list.addSmall(relayOnly, respectChatRestrictions);
-		list.addSmall(muteBlockedPlayers, invites);
-		list.addSmall(friendsOnly);
-		list.addSmall(checkForUpdates.createButton(options), releasesButton());
-		list.addHeader(Component.translatable("yakvc.settings.account"));
+		list.addSmall(relayOnly, muteBlockedPlayers);
+		list.addSmall(respectChatRestrictions, verifiedOnly);
 		shownAccountState = accountState();
 		accountText = new MultiLineTextWidget(shownAccountState, font).setMaxWidth(310).setCentered(true);
 		list.addBig(accountText);
-		list.addSmall(verifiedOnly);
-		addVoiceServer();
-		addDeveloperSection();
+		list.addHeader(Component.translatable("yakvc.settings.about"));
+		list.addSmall(checkForUpdates.createButton(options), releasesButton());
+		list.addBig(showAdvanced.createButton(options));
+		// Whatever is in the Voice Server box stays on show, so a preset or a typed code is never out of sight.
+		if (advancedShown || initial.server() != null) addAdvancedSection();
+	}
+
+	/** Greys out the control of {@code option}, which exists once it is added. */
+	private void setActive(OptionInstance<?> option, boolean active) {
+		AbstractWidget widget = list.findOption(option);
+		if (widget != null) widget.active = active;
 	}
 
 	/**
@@ -422,14 +456,17 @@ public final class VoiceSettingsScreen extends OptionsSubScreen {
 	}
 
 	/**
-	 * Debug tools that players don't need, kept in one section so it can be hidden as a whole. The test sound is
-	 * applied and saved with the other settings, since it is the microphone setting underneath.
+	 * What most players never touch, in one section that can be hidden as a whole. The test sound is applied and saved
+	 * with the other settings, since it is the microphone setting underneath.
 	 */
-	private void addDeveloperSection() {
-		list.addHeader(Component.translatable("yakvc.settings.developer"));
-		list.addSmall(debugOverlay.createButton(options), Button.builder(Component.translatable("yakvc.tuning.open"),
-				button -> minecraft.gui.setScreen(new SoundTuningScreen(this, options, feeder))).build());
+	private void addAdvancedSection() {
+		list.addHeader(Component.translatable("yakvc.settings.advanced"));
+		list.addSmall(bitrateKbps.createButton(options), Button.builder(Component.translatable("yakvc.tuning.open"),
+				button -> minecraft.gui.setScreen(new SoundTuningScreen(this, options, feeder)))
+				.tooltip(Tooltip.create(Component.translatable("yakvc.tuning.open.tooltip"))).build());
 		list.addBig(testSound);
+		list.addBig(debugOverlay.createButton(options));
+		addVoiceServer();
 	}
 
 	@Override

@@ -507,11 +507,17 @@ public class YakVcClientGameTest implements FabricClientGameTest {
 		pressOptionButton(context, "yakvc.settings.input_device");
 		screenshotScreen(context, "voice-settings-microphone");
 		pressOptionButton(context, "yakvc.settings.input_device");
-		// The privacy settings are below the fold at the test's small window size, and start after the speakers.
+		// The privacy settings are below the fold at the test's small window size, and start after the heads.
+		// Items far below the view get their position when they are first drawn, so it takes two steps.
 		scrollPast(context, "yakvc.settings.output_device");
+		context.waitTicks(2);
+		scrollPast(context, "yakvc.settings.speaking_heads_distort");
 		screenshotScreen(context, "voice-settings-privacy");
 		scrollDown(context);
+		pressOptionButton(context, "yakvc.settings.show_advanced");
+		scrollDown(context);
 		screenshotScreen(context, "voice-settings-developer");
+		pressOptionButton(context, "yakvc.settings.show_advanced");
 		context.clickScreenButton("gui.done");
 		context.waitForScreen(VoiceMenuScreen.class);
 		context.clickScreenButton("gui.done");
