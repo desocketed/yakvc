@@ -34,7 +34,7 @@ import java.util.UUID;
  */
 public final class NativeBridge {
 	/** Must equal {@code YAKVC_ABI_VERSION} in {@code yakvc.h}. */
-	public static final int ABI_VERSION = 17;
+	public static final int ABI_VERSION = 18;
 	/** Doubles in {@link #pushWorld}'s listener: the pose, the room and four far echoes. */
 	public static final int LISTENER_LENGTH = 34;
 
@@ -61,6 +61,7 @@ public final class NativeBridge {
 	private final MethodHandle setGameVolume;
 	private final MethodHandle setGameDevice;
 	private final MethodHandle setPeerVolume;
+	private final MethodHandle setPeerReach;
 	private final MethodHandle setVoiceSink;
 	private final MethodHandle completeJoin;
 	private final MethodHandle pollEvents;
@@ -98,6 +99,8 @@ public final class NativeBridge {
 				FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, SIZE_T));
 		setPeerVolume = linker.downcallHandle(find(library, "yakvc_set_peer_volume"),
 				FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_FLOAT, JAVA_BOOLEAN));
+		setPeerReach = linker.downcallHandle(find(library, "yakvc_set_peer_reach"),
+				FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_FLOAT, JAVA_INT, JAVA_INT));
 		setVoiceSink = linker.downcallHandle(find(library, "yakvc_set_voice_sink"),
 				FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
 		completeJoin = linker.downcallHandle(find(library, "yakvc_complete_join"),
@@ -214,6 +217,17 @@ public final class NativeBridge {
 		try (Arena arena = Arena.ofConfined()) {
 			MemorySegment bytes = arena.allocateFrom(JAVA_BYTE, uuidBytes(List.of(uuid)));
 			check((int) invoke(setPeerVolume, engine, bytes, volume, muted));
+		}
+	}
+
+	/**
+	 * Replaces what the player may hear and be heard from beyond the voice range: {@code hearMillis} of hearing at
+	 * {@code volume}, {@code speakMillis} of being heard; 0 ends one.
+	 */
+	public void setPeerReach(MemorySegment engine, UUID uuid, float volume, int hearMillis, int speakMillis) {
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment bytes = arena.allocateFrom(JAVA_BYTE, uuidBytes(List.of(uuid)));
+			check((int) invoke(setPeerReach, engine, bytes, volume, hearMillis, speakMillis));
 		}
 	}
 

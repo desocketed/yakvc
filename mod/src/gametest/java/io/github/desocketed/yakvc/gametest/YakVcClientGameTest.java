@@ -7,6 +7,7 @@ import com.terraformersmc.modmenu.gui.ModsScreen;
 import com.terraformersmc.modmenu.gui.widget.ModListWidget;
 import com.terraformersmc.modmenu.gui.widget.entries.ModListEntry;
 import io.github.desocketed.yakvc.GameStateFeeder;
+import io.github.desocketed.yakvc.PeerReach;
 import io.github.desocketed.yakvc.Occlusion;
 import io.github.desocketed.yakvc.FarEchoes;
 import io.github.desocketed.yakvc.Room;
@@ -168,6 +169,7 @@ public class YakVcClientGameTest implements FabricClientGameTest {
 				checkPauseMenuButton(context);
 				checkVoiceMenu(context, feeder);
 				checkGroups(context, feeder, remoteVoice, me);
+				checkPeerReach(context, feeder, remoteVoice, me);
 			}
 			context.waitFor(mc -> feeder.peerState(REMOTE) == null);
 			keyBindsScreenshot(context);
@@ -546,6 +548,29 @@ public class YakVcClientGameTest implements FabricClientGameTest {
 	 * The remote player invites us and the Group key, looking at them, accepts; they label the group, which the groups
 	 * screen shows; then they leave it. Then the voice menu's Invite button invites them and they accept.
 	 */
+	/** Reach grants cross the ABI both ways and end: neither engine objects to them, set, replaced or revoked. */
+	private static void checkPeerReach(ClientGameTestContext context, GameStateFeeder feeder, RemoteVoice remote,
+			UUID me) {
+		long until = System.currentTimeMillis() + 60_000;
+		context.runOnClient(mc -> {
+			feeder.reach().hear(REMOTE, 0.5f, until);
+			feeder.reach().speak(REMOTE, until);
+		});
+		remote.bridge.setPeerReach(remote.engine, me, 0.5f, 60_000, 60_000);
+		context.waitTicks(5);
+		context.runOnClient(mc -> feeder.reach().hear(REMOTE, 1f, until));
+		context.waitTicks(5);
+		context.runOnClient(mc -> feeder.reach().revoke(REMOTE));
+		remote.bridge.setPeerReach(remote.engine, me, 0f, 0, 0);
+		context.waitTicks(5);
+		if (context.computeOnClient(mc -> feeder.errorEvents() != 0 || feeder.closed())) {
+			throw new AssertionError("reach grants made the engine fail; see the log");
+		}
+		if (!context.computeOnClient(mc -> feeder.reach().get(REMOTE).equals(PeerReach.Grant.NONE))) {
+			throw new AssertionError("a revoked grant is still held");
+		}
+	}
+
 	private static void checkGroups(ClientGameTestContext context, GameStateFeeder feeder, RemoteVoice remote,
 			UUID me) {
 		context.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(true));

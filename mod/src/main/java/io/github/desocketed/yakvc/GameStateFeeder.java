@@ -93,6 +93,7 @@ public final class GameStateFeeder {
 	private final VoiceKeys keys;
 	private final SessionJoiner joiner;
 	private final PlayerVolumes volumes;
+	private final PeerReach reach = new PeerReach();
 	private final byte[] eventBuffer = new byte[EVENT_BUFFER_BYTES];
 	private Settings settings;
 	/** The render distance the engine's voice range was last capped to, 0 before the first tick. */
@@ -297,6 +298,7 @@ public final class GameStateFeeder {
 			else clearWorld();
 		});
 		feedPeerAudio(players);
+		step(this::feedReach);
 		step(this::feedFriends);
 		step(() -> feedInput(active ? inputFlags(player) : 0));
 		step(() -> feedVolume(minecraft.options.getFinalSoundSourceVolume(SoundSource.VOICE)));
@@ -638,6 +640,13 @@ public final class GameStateFeeder {
 		}
 	}
 
+	/** What mods granted beyond the voice range since the last tick. */
+	private void feedReach() {
+		for (PeerReach.Push push : reach.drain(System.currentTimeMillis())) {
+			bridge.setPeerReach(engine, push.player(), push.volume(), push.hearMillis(), push.speakMillis());
+		}
+	}
+
 	private int inputFlags(LocalPlayer player) {
 		int flags = 0;
 		if (keys.pushToTalkDown()) flags |= NativeBridge.INPUT_PUSH_TO_TALK;
@@ -817,6 +826,11 @@ public final class GameStateFeeder {
 	/** Saved per-player volume, mute and friend mark. Changes reach the engine on the next tick. */
 	public PlayerVolumes volumes() {
 		return volumes;
+	}
+
+	/** API for mods: per-peer reach, hearing or reaching a player beyond the voice range. */
+	public PeerReach reach() {
+		return reach;
 	}
 
 	/** Muted because the player is blocked in Social Interactions. */
