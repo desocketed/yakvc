@@ -141,6 +141,8 @@ Open the settings from **Options → Music & Sounds → Voice Chat…**, at the 
 
 ![The voice settings](guide/voice-settings.png)
 
+The settings come in sections that follow your voice: **Microphone**, **Hearing**, **Speaking Heads**, **Groups & Friends**, **Privacy & Safety** and **About**. **Show Advanced** under About adds **Advanced** (it opens by itself when a Voice Server is set).
+
 - **Activation**: *Push to Talk* sends your voice only while you hold the key. *Voice* sends it whenever the microphone hears you speak.
 - **Voice Activation Threshold** (shown with *Voice* activation): how loud you must be before your voice is sent, from -100 dB (everything) to 0 dB (very loud only), -45 dB by default. The white mark on the level meter below moves with it: set it so talking crosses the mark but breathing and room noise don't. Right-click the slider to reset it.
 - **Range**: how far away players can hear you and you can hear them, from 1 block up to your render distance (16 blocks per chunk, so 512 at most), 256 by default. Players past your render distance aren't shown, so a range set further is limited while it lasts and comes back when you raise the render distance. Between two players, the shorter of their ranges applies.
@@ -155,6 +157,8 @@ Open the settings from **Options → Music & Sounds → Voice Chat…**, at the 
 
 ![The microphone list](guide/voice-settings-microphone.png)
 
+![The speaking heads settings](guide/voice-settings-heads.png)
+
 ![The privacy settings](guide/voice-settings-privacy.png)
 
 - **Relay Only**: sends all voice through the Yak VC relay, so other players don't learn your IP address (see [privacy](#privacy)). Off by default. It takes effect after you restart the game, and until then the button says **On after restart** or **Off after restart**.
@@ -165,7 +169,7 @@ Open the settings from **Options → Music & Sounds → Voice Chat…**, at the 
 - **Check for Updates**: once at startup, asks GitHub whether a newer Yak VC is out, and if so names it in the title screen's top left corner; click it to open the release page. On by default; it takes effect after you restart the game.
 - **Releases**: opens Yak VC's [releases page](https://github.com/desocketed/yakvc/releases), and shows which version you run. When the update check found a newer one, it says **Update to** that version and opens its release.
 
-Under **Account** the settings say whether your Minecraft account is verified (see [Installing](#installing)).
+Under **Privacy & Safety** the settings say whether your Minecraft account is verified (see [Installing](#installing)).
 
 - **Only Verified Players**: talk only with players whose Minecraft account is verified, the ones with the badge. Players without an account, as on offline-mode servers, can't hear you and you don't hear them. Off by default.
 - **Voice Server**: which Yak VC server signs you in and matches you with other players. Empty (the default) means Yak VC's own server. Someone who [runs their own](#using-another-voice-server) gives you a code that starts with `yakvc1:`; paste it here and press **Done**. **Reset to Default** empties it. Only paste a code from someone you trust, because their server sees which game servers you play on and with whom (see [privacy](#privacy)). It takes effect after you restart the game.
@@ -182,7 +186,7 @@ which names the server, its ticket signing key and its relay. Everyone who shoul
 
 ![The developer settings](guide/voice-settings-developer.png)
 
-Under **Developer**, tools for testing Yak VC:
+Under **Advanced**, settings most players never change, and tools for testing Yak VC:
 
 - **Debug Overlay**: shows the [debug overlay](#the-debug-overlay). It switches on and off at once and isn't saved, so it is off again after a restart.
 - **Sound Tuning…**: opens [Sound Tuning](#sound-tuning).
@@ -288,7 +292,7 @@ The keys that the settings screen shows:
 | `audio.output_device` | `null` | Speakers, by device id |
 | `acoustics.reverb_level` | `0.35` | Reverb, from 0 to 4 (the slider goes up to 2.0, 200%) |
 | `acoustics.echo_level` | `1.0` | Echo, from 0 to 4 (the slider goes up to 2.0, 200%) |
-| `acoustics` | | The rest of the Sound Tuning values, under the settings' Developer section |
+| `acoustics` | | The rest of the Sound Tuning values, under the settings' Advanced section |
 
 A few more are only in the file:
 

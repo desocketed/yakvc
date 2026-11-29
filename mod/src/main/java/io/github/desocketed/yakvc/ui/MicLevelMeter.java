@@ -4,6 +4,7 @@ import java.util.function.DoubleSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
 
@@ -24,6 +25,7 @@ final class MicLevelMeter extends AbstractWidget {
 		this.levelDb = levelDb;
 		this.thresholdDb = thresholdDb;
 		active = false;
+		setTooltip(Tooltip.create(Component.translatable("yakvc.settings.mic_level.tooltip")));
 	}
 
 	@Override
